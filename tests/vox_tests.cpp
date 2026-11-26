@@ -774,6 +774,34 @@ private slots:
         QVERIFY(!backend.problem().contains("gone"));
     }
 
+    void forgetsAFailedStartOnceVoxRuns()
+    {
+        QTemporaryDir dir;
+        FakeAudio audio;
+        audio.status = FakeAudio::sample();
+        Backend backend(&audio, dir.filePath("config.json"), plugins(dir));
+        emit audio.serviceFailed("start of the service was attempted too often");
+        QVERIFY(backend.problem().contains("too often"));
+
+        // Started some other way, such as a Stream Deck key.
+        audio.status.running = audio.status.sourcePresent = true;
+        backend.refresh();
+        QCOMPARE(backend.problem(), QString());
+
+        emit audio.serviceFailed("Failed to stop");
+        QVERIFY(backend.problem().contains("Failed to stop"));
+        emit audio.serviceSwitched();
+        QCOMPARE(backend.problem(), QString());
+    }
+
+    void recognisesSystemdsStartLimit()
+    {
+        QVERIFY(PipeWireAudio::hitStartLimit(
+            "Job for vox.service failed because start of the service was attempted too often."));
+        QVERIFY(PipeWireAudio::hitStartLimit("Failed to start vox.service: Unit vox.service has hit start-limit."));
+        QVERIFY(!PipeWireAudio::hitStartLimit("Failed to start vox.service: Unit vox.service not found."));
+    }
+
     void reportsMissingPluginsInTheWindow()
     {
         QTemporaryDir dir;

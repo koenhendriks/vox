@@ -101,11 +101,40 @@ void PipeWireAudio::refresh() {
         });
 }
 
+bool PipeWireAudio::hitStartLimit(const QByteArray &error) {
+    return error.contains("start-limit") || error.contains("too often") || error.contains("repeated too quickly");
+}
+
+// One switch at a time: presses that arrive meanwhile only change where it
+// ends up, so hammering on/off becomes at most two switches, ending in the
+// last state asked for, instead of a burst systemd refuses.
 void PipeWireAudio::setRunning(bool running) {
+    m_wantRunning = running;
+    if (m_switching)
+        return;
+    m_switching = true;
+    switchService(running, true);
+}
+
+void PipeWireAudio::switchService(bool running, bool mayRetry) {
     run("systemctl", {"--user", running ? "enable" : "disable", "--now", Chain::ServiceName},
-        [this](int code, const QByteArray &, const QByteArray &err) {
-            if (code != 0)
-                emit failed(QString::fromUtf8(err).trimmed());
+        [this, running, mayRetry](int code, const QByteArray &, const QByteArray &err) {
+            // Past systemd's start limit it refuses until the failure is
+            // cleared; a start the user asked for clears it and tries again.
+            if (code != 0 && running && mayRetry && hitStartLimit(err)) {
+                run("systemctl", {"--user", "reset-failed", Chain::ServiceName},
+                    [this](int, const QByteArray &, const QByteArray &) { switchService(true, false); });
+                return;
+            }
+            if (code == 0)
+                emit serviceSwitched();
+            else
+                emit serviceFailed(QString::fromUtf8(err).trimmed());
+            if (m_wantRunning != running) {
+                switchService(m_wantRunning, true);
+                return;
+            }
+            m_switching = false;
             refresh();
         });
 }
@@ -113,8 +142,10 @@ void PipeWireAudio::setRunning(bool running) {
 void PipeWireAudio::restart() {
     run("systemctl", {"--user", "try-restart", Chain::ServiceName},
         [this](int code, const QByteArray &, const QByteArray &err) {
-            if (code != 0)
-                emit failed(QString::fromUtf8(err).trimmed());
+            if (code == 0)
+                emit serviceSwitched();
+            else
+                emit serviceFailed(QString::fromUtf8(err).trimmed());
             refresh();
         });
 }

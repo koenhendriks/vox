@@ -32,6 +32,8 @@ public:
     void stopSound(const QString &id) override;
 
     static QStringList applyArguments(const QString &pod);
+    // systemd's refusal after too many starts in a short time.
+    static bool hitStartLimit(const QByteArray &error);
     // ffmpeg's arguments to turn any audio file into a sound: silence
     // trimmed, loudness normalised, mono 48 kHz FLAC.
     static QStringList importArguments(const QString &source, const QString &target);
@@ -42,10 +44,12 @@ private:
     void run(const QString &program, const QStringList &arguments,
              std::function<void(int code, const QByteArray &out, const QByteArray &err)> done);
     void applyNext();
+    void switchService(bool running, bool mayRetry);
 
     QString m_pendingPod;
     bool m_applying = false;
     bool m_refreshing = false;
+    bool m_switching = false, m_wantRunning = false;
     struct Playing {
         QProcess *mix = nullptr;
         QProcess *monitor = nullptr;

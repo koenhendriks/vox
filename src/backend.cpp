@@ -27,6 +27,18 @@ Backend::Backend(AudioSystem *audio, const QString &configPath, const QStringLis
 
     connect(m_audio, &AudioSystem::statusChanged, this, &Backend::setStatus);
     connect(m_audio, &AudioSystem::failed, this, &Backend::setError);
+    // Kept apart from other errors because they go stale: once the service
+    // switches after all, or turns out to be running, the failure is history.
+    connect(m_audio, &AudioSystem::serviceFailed, this, [this](const QString &message) {
+        m_serviceError = message;
+        emit problemChanged();
+    });
+    connect(m_audio, &AudioSystem::serviceSwitched, this, [this] {
+        if (m_serviceError.isEmpty())
+            return;
+        m_serviceError.clear();
+        emit problemChanged();
+    });
     connect(m_audio, &AudioSystem::listeningChanged, this, [this](bool listening) {
         m_listening = listening;
         emit listeningChanged();
@@ -109,6 +121,8 @@ QString Backend::problem() const {
         return tr("Vox couldn't start. See what went wrong with: journalctl --user -u vox");
     if (sourceMissing())
         return tr("Vox is running, but the Vox Microphone is gone. Turn Vox off and on again to bring it back.");
+    if (!m_serviceError.isEmpty())
+        return m_serviceError;
     if (m_ready && !m_config.microphone.isEmpty() && !microphoneConnected())
         return tr("Your microphone isn't connected. Plug it in, or pick another one.");
     return m_error;
@@ -122,7 +136,9 @@ void Backend::setError(const QString &message) {
 }
 
 void Backend::dismissProblem() {
+    m_serviceError.clear();
     setError({});
+    emit problemChanged();
 }
 
 void Backend::refresh() {
@@ -142,6 +158,12 @@ void Backend::setStatus(const AudioStatus &status) {
     const bool changedStatus = !m_ready || !(status == m_status) || wasMissing != sourceMissing();
     m_status = status;
     m_ready = true;
+    // However it got started (the tray, vox on, a Stream Deck key), a running
+    // Vox makes an earlier failure to start it old news.
+    if (!wasRunning && status.running && !m_serviceError.isEmpty()) {
+        m_serviceError.clear();
+        emit problemChanged();
+    }
 
     // Until a microphone is picked, use the desktop's default one, unless
     // that is already Vox: capturing from itself would only make silence.

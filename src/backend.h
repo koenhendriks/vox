@@ -121,7 +121,7 @@ private:
     AudioStatus m_status;
     bool m_ready = false;
     int m_missingPolls = 0;
-    QString m_loadError, m_error;
+    QString m_loadError, m_error, m_serviceError;
     bool m_bypass = false, m_listening = false, m_metering = false;
     double m_micLevel = -90, m_voxLevel = -90;
     QTimer m_saveTimer, m_poll;

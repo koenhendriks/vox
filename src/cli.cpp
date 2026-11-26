@@ -327,7 +327,14 @@ int service(bool on, bool json) {
         if (!missing.isEmpty())
             return fail(tr("Vox needs %1. Install it with: omarchy-pkg-add %1").arg(missing.join(' ')), json);
     }
-    const Result result = execute("systemctl", {"--user", on ? "enable" : "disable", "--now", Chain::ServiceName}, 15000);
+    const QStringList command{"--user", on ? "enable" : "disable", "--now", Chain::ServiceName};
+    Result result = execute("systemctl", command, 15000);
+    // Past systemd's start limit it refuses until the failure is cleared;
+    // asking to turn Vox on is reason enough to clear it and try again.
+    if (result.code != 0 && on && PipeWireAudio::hitStartLimit(result.err)) {
+        execute("systemctl", {"--user", "reset-failed", Chain::ServiceName});
+        result = execute("systemctl", command, 15000);
+    }
     if (result.code != 0)
         return fail(QString::fromUtf8(result.err).trimmed(), json);
     if (json)

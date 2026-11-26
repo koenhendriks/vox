@@ -50,11 +50,13 @@ public:
 private:
     void reload();
     QProcess *vox(const QStringList &arguments);
+    void switchTo(bool running);
 
     Config m_config;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QList<QProcess *> m_sounds;  // played without a running Vox
+    bool m_switching = false, m_wantRunning = false;
 };
 
 // An OpenDeck (Stream Deck SDK 2) plugin: connects to OpenDeck, runs the

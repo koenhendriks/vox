@@ -2,6 +2,12 @@
 Description=Vox Microphone, your microphone with noise removal, EQ and compression
 After=pipewire.service wireplumber.service
 BindsTo=pipewire.service
+# The window, tray, vox on and a Stream Deck key all switch the service, and a
+# few quick presses would reach systemd's default of five starts in ten
+# seconds, after which it refuses to start Vox. A crash loop is still slowed
+# by RestartSec below.
+StartLimitIntervalSec=10
+StartLimitBurst=30
 
 [Service]
 Type=simple

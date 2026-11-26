@@ -65,4 +65,8 @@ signals:
     void soundFinished(const QString &id, bool ok);
     // A command failed in a way the user needs to know about.
     void failed(const QString &message);
+    // Turning the service on or off, or restarting it, failed, or worked;
+    // a later success makes an earlier failure old news.
+    void serviceFailed(const QString &message);
+    void serviceSwitched();
 };

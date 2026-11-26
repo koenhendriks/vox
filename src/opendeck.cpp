@@ -55,9 +55,26 @@ void CliVoxControl::toggleEffects() {
     vox({"effects", "toggle"});
 }
 
+// One `vox on` or `vox off` at a time: a key pressed again meanwhile only
+// changes where it ends up, so hammering it can't pile up starts and stops.
 void CliVoxControl::setRunning(bool running) {
+    m_wantRunning = running;
+    if (m_switching)
+        return;
+    m_switching = true;
+    switchTo(running);
+}
+
+void CliVoxControl::switchTo(bool running) {
     QProcess *process = vox({running ? "on" : "off"});
-    connect(process, &QProcess::finished, this, &CliVoxControl::refreshRunning);
+    connect(process, &QProcess::finished, this, [this, running] {
+        if (m_wantRunning != running) {
+            switchTo(m_wantRunning);
+            return;
+        }
+        m_switching = false;
+        refreshRunning();
+    });
 }
 
 void CliVoxControl::refreshRunning() {
